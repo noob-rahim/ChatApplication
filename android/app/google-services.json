@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "649975497974",
+    "project_id": "chat-link-messenger-app",
+    "storage_bucket": "chat-link-messenger-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:649975497974:android:38599694e5c5d6eddd58d7",
+        "android_client_info": {
+          "package_name": "com.example.chat_link_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDw_X_nCZxcZrvZyrLRAG4wLV2USMVyGw4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
