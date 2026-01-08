@@ -1,13 +1,17 @@
 import 'dart:io';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:chat_link_app/data/models/chat_message.dart';
+import 'package:chat_link_app/data/repositories/profile_repository.dart';
+import 'package:chat_link_app/data/repositories/contacts_firestore_repository.dart';
+import 'package:chat_link_app/data/repositories/auth_repository.dart';
 import 'package:chat_link_app/data/services/service_locator.dart';
 import 'package:chat_link_app/logic/cubits/chat/chat_cubit.dart';
 import 'package:chat_link_app/logic/cubits/chat/chat_state.dart';
+import 'package:chat_link_app/logic/controllers/friend_request_controller.dart';
 import 'package:chat_link_app/presentation/widgets/loading_dots.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 
@@ -31,6 +35,10 @@ class _ChatMessageScreenState extends State<ChatMessageScreen> {
   List<ChatMessage> _previousMessages = [];
   bool _isComposing = false;
   bool _showEmoji = false;
+  bool _isFriend = false;
+  bool _loadingFriendshipStatus = true;
+  bool _actionInProgress = false;
+  bool _requestSent = false;
 
   @override
   void initState() {
@@ -39,7 +47,33 @@ class _ChatMessageScreenState extends State<ChatMessageScreen> {
     _chatCubit.enterChat(widget.receiverId);
     messageController.addListener(_onTextChanged);
     _scrollController.addListener(_onScroll);
+    _checkFriendshipStatus();
     super.initState();
+  }
+
+  /// Check if the receiver is a friend
+  Future<void> _checkFriendshipStatus() async {
+    try {
+      final currentUserId = Get.find<AuthRepository>().currentUser?.uid ?? '';
+      if (currentUserId.isNotEmpty) {
+        final contactsRepo = Get.find<ContactsFirestoreRepository>();
+        final isFriend = await contactsRepo.contactExists(
+          currentUserId,
+          widget.receiverId,
+        );
+        if (mounted) {
+          setState(() {
+            _isFriend = isFriend;
+            _loadingFriendshipStatus = false;
+          });
+        }
+      }
+    } catch (e) {
+      print('Error checking friendship status: $e');
+      if (mounted) {
+        setState(() => _loadingFriendshipStatus = false);
+      }
+    }
   }
 
   Future<void> _handleSendMessage() async {
@@ -156,7 +190,7 @@ class _ChatMessageScreenState extends State<ChatMessageScreen> {
             bloc: _chatCubit,
             builder: (context, state) {
               if (state.isUserBlocked) {
-                return TextButton.icon(
+                return FilledButton.icon(
                   onPressed: () => _chatCubit.unBlockUser(widget.receiverId),
                   label: const Text("Unblock"),
                   icon: const Icon(Icons.block),
@@ -165,6 +199,8 @@ class _ChatMessageScreenState extends State<ChatMessageScreen> {
               return PopupMenuButton<String>(
                 icon: const Icon(Icons.more_vert),
                 onSelected: (value) async {
+                  if (_actionInProgress) return; // Prevent duplicate actions
+
                   if (value == "block") {
                     final bool? confirm = await showDialog<bool>(
                       context: context,
@@ -179,11 +215,14 @@ class _ChatMessageScreenState extends State<ChatMessageScreen> {
                             },
                             child: const Text("Cancel"),
                           ),
-                          TextButton(
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.red.withOpacity(0.9),
+                            ),
                             onPressed: () => Navigator.pop(context, true),
                             child: const Text(
                               "Block",
-                              style: TextStyle(color: Colors.red),
+                              style: TextStyle(color: Colors.white),
                             ),
                           ),
                         ],
@@ -192,12 +231,171 @@ class _ChatMessageScreenState extends State<ChatMessageScreen> {
                     if (confirm == true) {
                       await _chatCubit.blockUser(widget.receiverId);
                     }
+                  } else if (value == "unfriend") {
+                    final bool? confirm = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: Text("Unfriend ${widget.receiverName}?"),
+                        content: const Text(
+                          "This will remove both of you from each other's friends list. Your chat history will remain.",
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, false),
+                            child: const Text("Cancel"),
+                          ),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.orange,
+                            ),
+                            onPressed: () => Navigator.pop(context, true),
+                            child: const Text(
+                              "Unfriend",
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirm == true) {
+                      try {
+                        setState(() => _actionInProgress = true);
+                        final controller = Get.find<FriendRequestController>();
+                        await controller.unfriend(widget.receiverId);
+                        if (mounted) {
+                          setState(() {
+                            _isFriend = false;
+                            _actionInProgress = false;
+                          });
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                "You are no longer friends with ${widget.receiverName}",
+                              ),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setState(() => _actionInProgress = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text("Failed to unfriend: $e"),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                        }
+                      }
+                    }
+                  } else if (value == "add_friend") {
+                    try {
+                      setState(() => _actionInProgress = true);
+
+                      // Get ProfileRepository to load receiver data
+                      final profileRepo = Get.find<ProfileRepository>();
+                      final authRepo = Get.find<AuthRepository>();
+                      final controller = Get.find<FriendRequestController>();
+
+                      final currentUserId = authRepo.currentUser?.uid ?? '';
+                      if (currentUserId.isEmpty) {
+                        throw Exception('Not authenticated');
+                      }
+
+                      // Load receiver user data
+                      final receiverData = await profileRepo.getUserProfile(
+                        widget.receiverId,
+                      );
+
+                      // Send friend request using the controller
+                      await controller.sendRequest(receiverData);
+
+                      if (mounted) {
+                        setState(() {
+                          _requestSent = true;
+                          _actionInProgress = false;
+                        });
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              "Friend request sent to ${widget.receiverName}",
+                            ),
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      setState(() => _actionInProgress = false);
+                      if (mounted) {
+                        // Check if error is because request already sent
+                        final errorMsg = e.toString();
+                        if (errorMsg.contains('already sent')) {
+                          setState(() => _requestSent = true);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Friend request already sent"),
+                            ),
+                          );
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text("Failed to send request: $e"),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                        }
+                      }
+                    }
                   }
                 },
                 itemBuilder: (context) => <PopupMenuEntry<String>>[
+                  // Show Unfriend if they are friends
+                  if (_isFriend && !_loadingFriendshipStatus)
+                    const PopupMenuItem(
+                      value: 'unfriend',
+                      child: Row(
+                        children: [
+                          Icon(Icons.person_remove, color: Colors.orange),
+                          SizedBox(width: 12),
+                          Text("Unfriend"),
+                        ],
+                      ),
+                    ),
+                  // Show Add Friend if not friends and no request sent
+                  if (!_isFriend && !_requestSent && !_loadingFriendshipStatus)
+                    const PopupMenuItem(
+                      value: 'add_friend',
+                      child: Row(
+                        children: [
+                          Icon(Icons.person_add, color: Colors.green),
+                          SizedBox(width: 12),
+                          Text("Add Friend"),
+                        ],
+                      ),
+                    ),
+                  // Show Request Sent if request was sent
+                  if (_requestSent && !_isFriend && !_loadingFriendshipStatus)
+                    const PopupMenuItem(
+                      enabled: false,
+                      child: Row(
+                        children: [
+                          Icon(Icons.check, color: Colors.grey),
+                          SizedBox(width: 12),
+                          Text(
+                            "Request Sent",
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        ],
+                      ),
+                    ),
+                  // Always show Block
                   const PopupMenuItem(
                     value: 'block',
-                    child: Text("Block User"),
+                    child: Row(
+                      children: [
+                        Icon(Icons.block, color: Colors.red),
+                        SizedBox(width: 12),
+                        Text("Block User"),
+                      ],
+                    ),
                   ),
                 ],
               );
@@ -220,13 +418,22 @@ class _ChatMessageScreenState extends State<ChatMessageScreen> {
           return Column(
             children: [
               if (state.amIBlocked)
-                Container(
+                Padding(
                   padding: const EdgeInsets.all(8),
-                  color: Colors.red.withOpacity(0.1),
-                  child: Text(
-                    "You have been blocked by ${widget.receiverName}",
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.red),
+                  child: Card(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.errorContainer.withOpacity(0.08),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(
+                        "You have been blocked by ${widget.receiverName}",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               Expanded(
@@ -276,26 +483,36 @@ class _ChatMessageScreenState extends State<ChatMessageScreen> {
                               decoration: InputDecoration(
                                 hintText: "Type a message",
                                 filled: true,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
+                                contentPadding: const EdgeInsets.all(8),
                                 border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(24),
+                                  borderRadius: BorderRadius.circular(16),
                                   borderSide: BorderSide.none,
                                 ),
-                                fillColor: Theme.of(context).cardColor,
+                                fillColor: Theme.of(
+                                  context,
+                                ).colorScheme.surfaceVariant,
                               ),
                             ),
                           ),
                           const SizedBox(width: 8),
-                          IconButton(
+                          FilledButton.icon(
                             onPressed: _isComposing ? _handleSendMessage : null,
                             icon: Icon(
                               Icons.send,
                               color: _isComposing
-                                  ? Theme.of(context).primaryColor
-                                  : Colors.grey,
+                                  ? Theme.of(context).colorScheme.onPrimary
+                                  : Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                              size: 18,
+                            ),
+                            label: const SizedBox.shrink(),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(44, 44),
+                              padding: const EdgeInsets.all(8),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
                           ),
                         ],
@@ -380,50 +597,58 @@ class MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
+      child: Card(
+        color: isMe ? colorScheme.primaryContainer : colorScheme.surfaceVariant,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         margin: EdgeInsets.only(
           left: isMe ? 64 : 8,
           right: isMe ? 8 : 64,
           bottom: 4,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: isMe
-              ? Theme.of(context).primaryColor
-              : Theme.of(context).primaryColor.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          crossAxisAlignment: isMe
-              ? CrossAxisAlignment.end
-              : CrossAxisAlignment.start,
-          children: [
-            Text(
-              message.content,
-              style: TextStyle(color: isMe ? Colors.white : Colors.black),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  DateFormat('h:mm a').format(message.timestamp.toDate()),
-                  style: TextStyle(color: isMe ? Colors.white : Colors.black),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            crossAxisAlignment: isMe
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
+            children: [
+              Text(
+                message.content,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: isMe
+                      ? colorScheme.onPrimaryContainer
+                      : colorScheme.onSurfaceVariant,
                 ),
-                if (isMe) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.done_all,
-                    size: 14,
-                    color: message.status == MessageStatus.read
-                        ? Colors.red
-                        : Colors.white70,
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    DateFormat('h:mm a').format(message.timestamp.toDate()),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: isMe
+                          ? colorScheme.onPrimaryContainer
+                          : colorScheme.onSurfaceVariant,
+                    ),
                   ),
+                  if (isMe) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.done_all,
+                      size: 14,
+                      color: message.status == MessageStatus.read
+                          ? colorScheme.error
+                          : colorScheme.onPrimaryContainer.withOpacity(0.9),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );

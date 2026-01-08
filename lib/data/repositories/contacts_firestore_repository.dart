@@ -97,4 +97,24 @@ class ContactsFirestoreRepository extends BaseRepository {
               snap.docs.map((d) => ContactModel.fromFirestore(d)).toList(),
         );
   }
+
+  /// Remove contact bidirectionally (Unfriend)
+  /// Removes both users from each other's contacts list atomically
+  Future<void> removeContactBidirectionally({
+    required String userId1,
+    required String userId2,
+  }) async {
+    final batch = firestore.batch();
+
+    // Remove userId2 from userId1's contacts
+    final ref1 = contactDocRef(userId1, userId2);
+    batch.delete(ref1);
+
+    // Remove userId1 from userId2's contacts
+    final ref2 = contactDocRef(userId2, userId1);
+    batch.delete(ref2);
+
+    // Execute both deletions atomically
+    await batch.commit();
+  }
 }

@@ -9,15 +9,12 @@ import 'package:chat_link_app/logic/controllers/friend_request_controller.dart';
 class PeopleBinding extends Bindings {
   @override
   void dependencies() {
-    Get.lazyPut<FriendRequestRepository>(() => FriendRequestRepository());
-    Get.lazyPut<FriendRequestController>(
-      () => FriendRequestController(
-        friendRequestRepo: Get.find(),
-        profileRepo: Get.find(),
-        contactsRepo: Get.find(),
-        chatRepo: Get.find(),
-        authRepo: Get.find(),
-      ),
-    );
+    // Controllers are now registered globally in main.dart
+    // This binding is kept for compatibility but doesn't register anything new
+    // The dependencies are already available via Get.find()
+
+    // Verify dependencies are available (will throw if not found)
+    Get.find<FriendRequestRepository>();
+    Get.find<FriendRequestController>();
   }
 }

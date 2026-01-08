@@ -9,16 +9,17 @@ class CustomTextField extends StatelessWidget {
   final Widget? suffixIcon;
   final FocusNode? focusNode;
   final String? Function(String?)? validator;
-  const CustomTextField(
-      {super.key,
-      required this.controller,
-      required this.hintText,
-      this.obscureText = false,
-      this.keyboardType,
-      this.prefixIcon,
-      this.suffixIcon,
-      this.focusNode,
-      this.validator});
+  const CustomTextField({
+    super.key,
+    required this.controller,
+    required this.hintText,
+    this.obscureText = false,
+    this.keyboardType,
+    this.prefixIcon,
+    this.suffixIcon,
+    this.focusNode,
+    this.validator,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -34,21 +35,19 @@ class CustomTextField extends StatelessWidget {
       decoration: InputDecoration(
         hintText: hintText,
         hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).inputDecorationTheme.hintStyle?.color,
-            ),
+          color: Theme.of(context).inputDecorationTheme.hintStyle?.color,
+        ),
         prefixIcon: prefixIcon,
         suffixIcon: suffixIcon,
         // Modern rounded corners with subtle border
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: Theme.of(context).colorScheme.outline ?? Colors.transparent,
-          ),
+          borderSide: BorderSide(color: Theme.of(context).colorScheme.outline),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(
-            color: Colors.grey[300]!,
+            color: Colors.grey[300] ?? Colors.grey,
             width: 1,
           ),
         ),
@@ -61,17 +60,11 @@ class CustomTextField extends StatelessWidget {
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(
-            color: Color(0xFFEF4444),
-            width: 1,
-          ),
+          borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(
-            color: Color(0xFFEF4444),
-            width: 2,
-          ),
+          borderSide: const BorderSide(color: Color(0xFFEF4444), width: 2),
         ),
         filled: true,
         fillColor: Colors.grey[50],
@@ -82,5 +75,4 @@ class CustomTextField extends StatelessWidget {
       ),
     );
   }
-
- }
+}

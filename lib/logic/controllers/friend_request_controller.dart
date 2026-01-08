@@ -52,6 +52,7 @@ class FriendRequestController extends GetxController {
 
   /// Accept incoming request from senderId
   /// Returns ChatRoomModel if chat room created
+  /// Uses atomic batch operation to ensure consistency
   Future<ChatRoomModel?> acceptRequest(String senderId) async {
     final currentUser = _authRepo.currentUser;
     if (currentUser == null) throw Exception('Not authenticated');
@@ -59,17 +60,13 @@ class FriendRequestController extends GetxController {
     final currentUserData = await _profileRepo.getUserProfile(currentUser.uid);
     final senderData = await _profileRepo.getUserProfile(senderId);
 
-    // Create bidirectional friendship using existing contacts repository
-    await _contactsRepo.addContactFromUser(
-      ownerId: currentUser.uid,
-      ownerData: currentUserData,
-      otherUser: senderData,
-    );
-
-    // Remove request docs (both incoming and outgoing)
-    await _friendRequestRepo.deleteRequestPair(
-      senderId: senderId,
+    // ATOMIC OPERATION: Create friendship AND delete request in single batch
+    // This prevents partial updates if any step fails
+    await _friendRequestRepo.acceptRequestWithBatch(
       receiverId: currentUser.uid,
+      receiverData: currentUserData,
+      senderId: senderId,
+      senderData: senderData,
     );
 
     // Create or get chat room for the two users
@@ -81,6 +78,7 @@ class FriendRequestController extends GetxController {
   }
 
   /// Reject incoming request
+  /// ONLY removes the friend request - does NOT create friendship
   Future<void> rejectRequest(String senderId) async {
     final currentUser = _authRepo.currentUser;
     if (currentUser == null) throw Exception('Not authenticated');
@@ -88,6 +86,18 @@ class FriendRequestController extends GetxController {
     await _friendRequestRepo.rejectRequest(
       senderId: senderId,
       receiverId: currentUser.uid,
+    );
+  }
+
+  /// Unfriend a user - removes bidirectional friendship
+  /// This removes both users from each other's contacts list
+  Future<void> unfriend(String friendId) async {
+    final currentUser = _authRepo.currentUser;
+    if (currentUser == null) throw Exception('Not authenticated');
+
+    await _contactsRepo.removeContactBidirectionally(
+      userId1: currentUser.uid,
+      userId2: friendId,
     );
   }
 }

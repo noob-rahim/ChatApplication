@@ -1,12 +1,18 @@
 import 'dart:io';
+import 'dart:developer';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:get/get.dart';
 import 'package:chat_link_app/data/models/user_model.dart';
 import 'package:chat_link_app/data/services/service_locator.dart';
 import 'package:chat_link_app/logic/cubits/profile/profile_cubit.dart';
 import 'package:chat_link_app/logic/cubits/profile/profile_state.dart';
+import 'package:chat_link_app/data/repositories/contacts_firestore_repository.dart';
+import 'package:chat_link_app/logic/controllers/friend_request_controller.dart';
+import 'package:chat_link_app/data/repositories/auth_repository.dart';
+import 'package:chat_link_app/logic/bindings/people_binding.dart';
 
 class ProfileScreen extends StatefulWidget {
   final String userId;
@@ -27,6 +33,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final TextEditingController _fullNameController = TextEditingController();
   final TextEditingController _bioController = TextEditingController();
   File? _selectedImage;
+  bool _isFriend = false;
+  bool _checkingFriendship = false;
 
   @override
   void initState() {
@@ -34,6 +42,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _profileCubit = getIt<ProfileCubit>();
     _profileCubit.loadUserProfile(widget.userId);
     _profileCubit.listenToUserProfile(widget.userId);
+
+    // Check if this user is a friend (only if not current user)
+    if (!widget.isCurrentUser) {
+      PeopleBinding().dependencies();
+      _checkFriendshipStatus();
+    }
+  }
+
+  Future<void> _checkFriendshipStatus() async {
+    setState(() => _checkingFriendship = true);
+    try {
+      final currentUserId = Get.find<AuthRepository>().currentUser?.uid ?? '';
+      if (currentUserId.isNotEmpty) {
+        final contactsRepo = Get.find<ContactsFirestoreRepository>();
+        final exists = await contactsRepo.contactExists(
+          currentUserId,
+          widget.userId,
+        );
+        setState(() => _isFriend = exists);
+      }
+    } catch (e) {
+      log('Error checking friendship: $e');
+    } finally {
+      setState(() => _checkingFriendship = false);
+    }
   }
 
   @override
@@ -54,22 +87,87 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
 
       if (pickedFile != null) {
-        setState(() {
-          _selectedImage = File(pickedFile.path);
-        });
+        final imageFile = File(pickedFile.path);
+
+        // Check if file exists
+        if (!await imageFile.exists()) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Image file not found')),
+            );
+          }
+          return;
+        }
+
+        if (mounted) {
+          setState(() {
+            _selectedImage = imageFile;
+          });
+        }
 
         // Upload the image
-        if (widget.isCurrentUser) {
+        if (widget.isCurrentUser && mounted) {
           await _profileCubit.uploadProfilePhoto(
             userId: widget.userId,
             imageFile: _selectedImage!,
           );
         }
+      } else {
+        // User cancelled the picker
+        if (mounted) {
+          log('Image picker cancelled');
+        }
       }
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error picking image: $e')));
+      log('Error picking image: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error picking image: $e')));
+      }
+    }
+  }
+
+  Future<void> _unfriend() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Unfriend User'),
+        content: const Text(
+          'Are you sure you want to remove this person from your friends?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Unfriend'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      try {
+        final controller = Get.find<FriendRequestController>();
+        await controller.unfriend(widget.userId);
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Friend removed successfully')),
+          );
+          setState(() => _isFriend = false);
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Failed to unfriend: $e')));
+        }
+      }
     }
   }
 
@@ -249,6 +347,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ],
             ),
           ),
+
+          // Action buttons for non-current user (Add Friend / Unfriend)
+          if (!widget.isCurrentUser)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: _checkingFriendship
+                  ? const Center(child: CircularProgressIndicator())
+                  : _isFriend
+                  ? SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _unfriend,
+                        icon: const Icon(Icons.person_remove),
+                        label: const Text('Unfriend'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.red,
+                          side: const BorderSide(color: Colors.red),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
 
           // Profile details
           Padding(

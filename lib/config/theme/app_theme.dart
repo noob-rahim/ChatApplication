@@ -33,14 +33,9 @@ class AppTheme {
     brightness: Brightness.light,
     scaffoldBackgroundColor: backgroundColor,
 
-    colorScheme: const ColorScheme.light(
-      primary: primaryColor,
-      onPrimary: Colors.white,
-      secondary: secondaryColor,
-      onSecondary: Colors.white,
-      tertiary: accentColor,
-      surface: surfaceColor,
-      onSurface: textPrimary,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: primaryColor,
+      brightness: Brightness.light,
     ),
 
     // AppBar Theme - Modern, minimal elevation
@@ -81,7 +76,11 @@ class AppTheme {
         borderSide: const BorderSide(color: errorColor, width: 1),
       ),
       hintStyle: const TextStyle(color: textSecondary, fontSize: 14),
-      labelStyle: const TextStyle(color: primaryColor, fontSize: 14, fontWeight: FontWeight.w500),
+      labelStyle: const TextStyle(
+        color: primaryColor,
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+      ),
       prefixIconColor: primaryColor,
       suffixIconColor: textSecondary,
     ),

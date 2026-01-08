@@ -74,7 +74,57 @@ class FriendRequestRepository extends BaseRepository {
     await batch.commit();
   }
 
+  /// Accept request atomically: creates bidirectional friendship AND deletes request
+  /// Uses batch to ensure both operations succeed or both fail
+  Future<void> acceptRequestWithBatch({
+    required String receiverId,
+    required UserModel receiverData,
+    required String senderId,
+    required UserModel senderData,
+  }) async {
+    final batch = firestore.batch();
+
+    // 1. Create bidirectional contacts
+    final receiverContactRef = usersRef()
+        .doc(receiverId)
+        .collection('contacts')
+        .doc(senderId);
+
+    final senderContactRef = usersRef()
+        .doc(senderId)
+        .collection('contacts')
+        .doc(receiverId);
+
+    batch.set(receiverContactRef, {
+      'name': senderData.fullName,
+      'username': senderData.username,
+      'avatar': senderData.profilePhotoUrl,
+      'lastMessage': null,
+      'lastMessageTime': null,
+      'unreadCount': 0,
+    });
+
+    batch.set(senderContactRef, {
+      'name': receiverData.fullName,
+      'username': receiverData.username,
+      'avatar': receiverData.profilePhotoUrl,
+      'lastMessage': null,
+      'lastMessageTime': null,
+      'unreadCount': 0,
+    });
+
+    // 2. Delete request documents
+    final incomingRef = incomingRequestRef(receiverId, senderId);
+    final outgoingRef = outgoingRequestRef(senderId, receiverId);
+    batch.delete(incomingRef);
+    batch.delete(outgoingRef);
+
+    // Execute all operations atomically
+    await batch.commit();
+  }
+
   /// Reject a request: simply delete the pair
+  /// Does NOT create any friendship relationship
   Future<void> rejectRequest({
     required String senderId,
     required String receiverId,

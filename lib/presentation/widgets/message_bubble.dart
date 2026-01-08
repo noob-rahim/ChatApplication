@@ -35,14 +35,8 @@ class MessageBubble extends StatelessWidget {
               constraints: BoxConstraints(
                 maxWidth: MediaQuery.of(context).size.width * 0.75,
               ),
-              decoration: BoxDecoration(
-                color: isCurrentUser
-                    ? Theme.of(context).primaryColor
-                    : Colors.grey[300],
-                borderRadius: BorderRadius.circular(12),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              // Modern message bubble with subtle shadows
+              // Modern message bubble with tonal background and subtle shadows
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: isCurrentUser
                     ? Theme.of(context).colorScheme.primary
@@ -62,13 +56,12 @@ class MessageBubble extends StatelessWidget {
                       ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.08),
+                    color: Colors.black.withValues(alpha: 0.08),
                     blurRadius: 6,
                     offset: const Offset(0, 2),
                   ),
                 ],
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -123,9 +116,11 @@ class MessageBubble extends StatelessWidget {
     return Text(
       message.content,
       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-            color: isCurrentUser ? Colors.white : Theme.of(context).textTheme.bodyLarge?.color,
-            fontSize: 15,
-          ),
+        color: isCurrentUser
+            ? Colors.white
+            : Theme.of(context).textTheme.bodyLarge?.color,
+        fontSize: 15,
+      ),
     );
   }
 
@@ -248,7 +243,7 @@ class MessageBubble extends StatelessWidget {
                   height: 60,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.black.withOpacity(0.5),
+                    color: Colors.black.withValues(alpha: 0.5),
                   ),
                   child: const Icon(
                     Icons.play_arrow,

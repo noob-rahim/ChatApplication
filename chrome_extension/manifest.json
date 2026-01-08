@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Chat Link - Finder",
+  "description": "Search users in your Chat Link Firebase backend and send chat requests from the browser.",
+  "version": "1.0.0",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Chat Link"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.firebaseio.com/",
+    "https://firestore.googleapis.com/",
+    "https://*.googleapis.com/"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; worker-src 'self'"
+  }
+}

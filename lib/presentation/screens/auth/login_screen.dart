@@ -1,8 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:chat_link_app/core/common/custom_button.dart';
-import 'package:chat_link_app/core/common/custom_text_field.dart';
 import 'package:chat_link_app/core/utils/ui_utils.dart';
 import 'package:chat_link_app/data/services/service_locator.dart';
 import 'package:chat_link_app/logic/cubits/auth/auth_cubit.dart';
@@ -20,56 +18,40 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final TextEditingController emailController = TextEditingController();
-  final TextEditingController passwordController = TextEditingController();
-  final _emailFocus = FocusNode();
-  final _passwordFocus = FocusNode();
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
 
   bool _isPasswordVisible = false;
+  bool _isLoading = false;
 
   @override
   void dispose() {
     emailController.dispose();
     passwordController.dispose();
-    _emailFocus.dispose();
-    _passwordFocus.dispose();
     super.dispose();
   }
 
   String? _validateEmail(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter your email address';
-    }
+    if (value == null || value.isEmpty) return 'Required';
     final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
-    if (!emailRegex.hasMatch(value)) {
-      return 'Please enter a valid email address';
-    }
-    return null;
+    return !emailRegex.hasMatch(value) ? 'Invalid email' : null;
   }
 
   String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter a password';
-    }
-    if (value.length < 6) {
-      return 'Password must be at least 6 characters';
-    }
-    return null;
+    if (value == null || value.isEmpty) return 'Required';
+    return value.length < 6 ? 'Password must be at least 6 characters' : null;
   }
 
-  Future<void> handleSignIn() async {
-    FocusScope.of(context).unfocus();
-    if (_formKey.currentState?.validate() ?? false) {
-      try {
-        await getIt<AuthCubit>().signIn(
-          email: emailController.text,
-          password: passwordController.text,
-        );
-      } catch (e) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.toString())));
-      }
+  Future<void> _signIn() async {
+    if (!_formKey.currentState!.validate()) return;
+    try {
+      setState(() => _isLoading = true);
+      await getIt<AuthCubit>().signIn(
+        email: emailController.text,
+        password: passwordController.text,
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -80,101 +62,92 @@ class _LoginScreenState extends State<LoginScreen> {
       listener: (context, state) {
         if (state.status == AuthStatus.authenticated) {
           getIt<AppRouter>().pushAndRemoveUntil(const HomeScreen());
-        } else if (state.status == AuthStatus.error && state.error != null) {
+        }
+        if (state.status == AuthStatus.error && state.error != null) {
           UiUtils.showSnackBar(context, message: state.error!);
         }
       },
       builder: (context, state) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Sign In')),
-          body: SafeArea(
+          backgroundColor: Colors.grey.shade100,
+          body: Center(
             child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: 20),
-                      const Text(
-                        'Welcome Back',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      // Modern subtitle for context
-                      Text(
-                        'Sign in to continue chatting',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Theme.of(context).textTheme.bodySmall?.color,
-                            ),
-                      ),
-                      const SizedBox(height: 40),
-                      CustomTextField(
-                        controller: emailController,
-                        hintText: 'Email Address',
-                        focusNode: _emailFocus,
-                        validator: _validateEmail,
-                      ),
-                      const SizedBox(height: 16),
-                      CustomTextField(
-                        controller: passwordController,
-                        focusNode: _passwordFocus,
-                        validator: _validatePassword,
-                        hintText: 'Password',
-                        obscureText: !_isPasswordVisible,
-                        suffixIcon: IconButton(
-                          onPressed: () {
-                            setState(() {
-                              _isPasswordVisible = !_isPasswordVisible;
-                            });
-                          },
-                          icon: Icon(
-                            _isPasswordVisible
-                                ? Icons.visibility_off
-                                : Icons.visibility,
+              padding: const EdgeInsets.all(24),
+              child: Card(
+                elevation: 4,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          "Welcome Back",
+                          style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 24),
-                      CustomButton(
-                        onPressed: state.status == AuthStatus.loading
-                            ? null
-                            : handleSignIn,
-                        text: 'Sign In',
-                      ),
-                      const SizedBox(height: 20),
-                      Center(
-                        child: RichText(
-                          textAlign: TextAlign.center,
+                        const SizedBox(height: 24),
+
+                        _field(controller: emailController, label: "Email"),
+                        _field(
+                          controller: passwordController,
+                          label: "Password",
+                          obscure: !_isPasswordVisible,
+                          suffix: IconButton(
+                            icon: Icon(
+                              _isPasswordVisible
+                                  ? Icons.visibility
+                                  : Icons.visibility_off,
+                            ),
+                            onPressed: () => setState(
+                              () => _isPasswordVisible = !_isPasswordVisible,
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 24),
+
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: ElevatedButton(
+                            onPressed: _isLoading ? null : _signIn,
+                            child: _isLoading
+                                ? const CircularProgressIndicator(
+                                    color: Colors.white,
+                                  )
+                                : const Text("Sign In"),
+                          ),
+                        ),
+
+                        const SizedBox(height: 16),
+                        RichText(
                           text: TextSpan(
-                            text: 'Don\'t have an account? ',
-                            style: DefaultTextStyle.of(context).style,
+                            text: "Don't have an account? ",
+                            style: TextStyle(color: Colors.grey.shade700),
                             children: [
                               TextSpan(
-                                text: 'Sign Up',
+                                text: "Sign Up",
                                 style: const TextStyle(
                                   color: Colors.blue,
                                   fontWeight: FontWeight.bold,
                                 ),
                                 recognizer: TapGestureRecognizer()
-                                  ..onTap = () {
-                                    getIt<AppRouter>().push(
-                                      const SignupScreen(),
-                                    );
-                                  },
+                                  ..onTap = () => getIt<AppRouter>().push(
+                                    const SignupScreen(),
+                                  ),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -184,4 +157,26 @@ class _LoginScreenState extends State<LoginScreen> {
       },
     );
   }
+
+  Widget _field({
+    required TextEditingController controller,
+    required String label,
+    bool obscure = false,
+    Widget? suffix,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: TextFormField(
+        controller: controller,
+        obscureText: obscure,
+        validator: (v) => v == null || v.isEmpty ? "Required" : null,
+        decoration: InputDecoration(
+          labelText: label,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          suffixIcon: suffix,
+        ),
+      ),
+    );
+  }
 }
+
